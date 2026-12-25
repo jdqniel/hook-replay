@@ -1,0 +1,8 @@
+/bin/
+/dist/
+.DS_Store
+
+# Captured webhooks can contain secrets and personal data
+*.db
+*.db-shm
+*.db-wal
