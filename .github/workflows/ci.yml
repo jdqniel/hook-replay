@@ -28,6 +28,33 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux/amd64, linux/arm64, darwin/arm64, windows/amd64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Linux jobs on the same Go version share one setup-go cache key, and only the
+      # first to finish saves it. Each target compiles its own SQLite, so it gets its
+      # own cache.
+      - uses: actions/setup-go@v7
+        id: go
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: build-${{ matrix.target }}-go${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+      - name: Build without CGO
+        env:
+          TARGET: ${{ matrix.target }}
+        run: CGO_ENABLED=0 GOOS=${TARGET%/*} GOARCH=${TARGET#*/} go build -o /dev/null ./cmd/hook-replay
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -36,11 +63,6 @@ jobs:
         with:
           go-version: stable
       - run: test -z "$(gofmt -l .)"
-      - name: Build without CGO for every platform
-        run: |
-          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
-            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/hook-replay
-          done
       - uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
